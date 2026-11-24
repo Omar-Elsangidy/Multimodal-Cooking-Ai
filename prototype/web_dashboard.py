@@ -282,6 +282,8 @@ def create_app(runtime: DashboardRuntime) -> Flask:
                 runtime.restart_requested = True
                 runtime.paused = False
             paused = runtime.paused
+            runtime.latest_state["paused"] = paused
+            runtime.latest_state["conf"] = round(runtime.detector.conf, 2)
         return jsonify({"ok": True, "paused": paused})
 
     @app.route("/video_feed")

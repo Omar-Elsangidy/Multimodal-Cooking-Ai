@@ -109,6 +109,7 @@ def main() -> None:
 
     frame_idx = 0
     last_dets: list[tuple[int, float, float, float, float, float]] = []
+    vis = None
     paused = False
     window_name = "Multimodal Cooking Assistant - YOLOv5s ONNX"
 
@@ -133,9 +134,9 @@ def main() -> None:
                     writer.write(vis)
                 frame_idx += 1
 
-            if not args.no_display:
+            if not args.no_display and vis is not None:
                 cv2.imshow(window_name, vis)
-                key = cv2.waitKey(1) & 0xFF
+                key = cv2.waitKey(30 if paused else 1) & 0xFF
                 if key in (ord("q"), 27):  # 'q' or Esc
                     break
                 if key == ord(" "):
