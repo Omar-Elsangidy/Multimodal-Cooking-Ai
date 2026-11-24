@@ -25,12 +25,8 @@ WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
 if str(WORKSPACE_ROOT) not in sys.path:
     sys.path.insert(0, str(WORKSPACE_ROOT))
 
-SCRIPTS_DIR = WORKSPACE_ROOT / "scripts"
-if str(SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPTS_DIR))
-
 from prototype.vision_detector import KitchenObjectDetector  # noqa: E402
-from run_live_detection import open_capture, parse_timestamp  # noqa: E402
+from scripts.run_live_detection import open_capture, parse_timestamp  # noqa: E402
 
 HTML_TEMPLATE = """<!doctype html>
 <html lang="en">

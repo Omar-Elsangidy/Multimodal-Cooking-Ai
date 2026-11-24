@@ -13,11 +13,10 @@ import numpy as np
 import onnxruntime as ort
 
 WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
-SCRIPTS_DIR = WORKSPACE_ROOT / "scripts"
-if str(SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPTS_DIR))
+if str(WORKSPACE_ROOT) not in sys.path:
+    sys.path.insert(0, str(WORKSPACE_ROOT))
 
-from extract_bbox_features import (  # noqa: E402
+from scripts.extract_bbox_features import (  # noqa: E402
     class_color,
     encode_frame_features,
     postprocess_predictions,

@@ -20,9 +20,11 @@ from pathlib import Path
 import cv2
 import onnxruntime as ort
 
-# Ensure sibling import works regardless of working directory
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from extract_bbox_features import (  # noqa: E402
+# Ensure workspace root is importable whether run directly or imported as scripts.run_live_detection
+WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
+if str(WORKSPACE_ROOT) not in sys.path:
+    sys.path.insert(0, str(WORKSPACE_ROOT))
+from scripts.extract_bbox_features import (  # noqa: E402
     draw_detections,
     postprocess_predictions,
     preprocess_frame,
