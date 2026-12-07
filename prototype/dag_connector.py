@@ -6,6 +6,7 @@ context so fleeting background detections don't lock onto unrelated recipes.
 
 from __future__ import annotations
 
+import importlib
 import json
 import re
 import sys
@@ -14,27 +15,36 @@ import urllib.request
 from collections import Counter, deque
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Deque, Dict, Iterable, List, Optional, Set, Tuple
+from typing import Any, Deque, Dict, Iterable, List, Optional, Set, Tuple
+
+from prototype.kitchen_classes import map_yolo_labels_to_dag
 
 WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
-CC4D_ROOT = (
-    WORKSPACE_ROOT / "captaincook4d_project"
-    if (WORKSPACE_ROOT / "captaincook4d_project").exists()
-    else WORKSPACE_ROOT.parent / "captaincook4d_project"
-)
-CC4D_SRC = CC4D_ROOT / "src"
-if not CC4D_SRC.exists():
+
+
+def _resolve_cc4d_root() -> Path:
+    """Locate Anas's captaincook4d_project folder inside or next to the workspace."""
+    for candidate in (
+        WORKSPACE_ROOT / "captaincook4d_project",
+        WORKSPACE_ROOT.parent / "captaincook4d_project",
+    ):
+        if (candidate / "src").exists():
+            return candidate
     raise FileNotFoundError(
         f"captaincook4d_project/src not found at {WORKSPACE_ROOT / 'captaincook4d_project'} "
         f"or {WORKSPACE_ROOT.parent / 'captaincook4d_project'}."
     )
-if str(CC4D_SRC) not in sys.path:
-    sys.path.insert(0, str(CC4D_SRC))
 
-from dag_loader import CaptainCookDAGLoader, RecipeDAGState  # noqa: E402
-from recipe_engine import CaptainCookRecipeEngine  # noqa: E402
 
-from prototype.kitchen_classes import map_yolo_labels_to_dag  # noqa: E402
+def _load_cc4d_classes() -> Tuple[Path, Any, Any]:
+    """Dynamically load CaptainCookDAGLoader and CaptainCookRecipeEngine from captaincook4d_project."""
+    cc4d_root = _resolve_cc4d_root()
+    cc4d_src = str(cc4d_root / "src")
+    if cc4d_src not in sys.path:
+        sys.path.insert(0, cc4d_src)
+    dag_loader_mod = importlib.import_module("dag_loader")
+    recipe_engine_mod = importlib.import_module("recipe_engine")
+    return cc4d_root, dag_loader_mod.CaptainCookDAGLoader, recipe_engine_mod.CaptainCookRecipeEngine
 
 INGREDIENT_TERMS: Set[str] = {
     "egg", "tomato", "onion", "garlic", "carrot", "potato", "pepper", "cheese", "mozzarella",
@@ -61,7 +71,7 @@ def _term_weight(term: str) -> float:
     return 1.0
 
 
-def _enrich_recipe_objects(recipes: Dict[str, RecipeDAGState]) -> None:
+def _enrich_recipe_objects(recipes: Dict[str, Any]) -> None:
     """Supplement CaptainCook4D's extracted objects with keywords missed by KITCHEN_VOCAB."""
     extra_vocab = ("zucchini", "carrot", "meat", "pot", "stove")
     for dag in recipes.values():
@@ -111,13 +121,14 @@ class YoloDagConnector:
         forced_recipe_id: Optional[str] = None,
         dag_api_url: Optional[str] = None,
     ) -> None:
-        annot_root = CC4D_ROOT / "annotations-main"
-        self.recipes: Dict[str, RecipeDAGState] = CaptainCookDAGLoader.load_all(
+        cc4d_root, dag_loader_cls, recipe_engine_cls = _load_cc4d_classes()
+        annot_root = cc4d_root / "annotations-main"
+        self.recipes: Dict[str, Any] = dag_loader_cls.load_all(
             annot_root / "task_graphs",
             annot_root / "annotation_json" / "complete_step_annotations.json",
         )
         _enrich_recipe_objects(self.recipes)
-        self.engine = CaptainCookRecipeEngine(self.recipes, obj_weight=1.0)
+        self.engine = recipe_engine_cls(self.recipes, obj_weight=1.0)
 
         self.min_confirm_frames = max(1, min_confirm_frames)
         self.min_yolo_conf = min_yolo_conf
