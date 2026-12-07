@@ -110,6 +110,7 @@ WORLD_PROMPT_TO_ID: Dict[str, int] = {
     "broccoli": 28,
     "lettuce": 28,
     "cucumber": 28,
+    "zucchini": 28,
     "mushroom": 28,
     "cooked food": 29,
 }
@@ -161,3 +162,52 @@ def get_label_min_conf(label: str, default_conf: float) -> float:
     if key in SMALL_OBJECT_LABELS:
         return min(default_conf, 0.20)
     return default_conf
+
+
+# Maps 30-class YOLO labels to CaptainCook4D KITCHEN_VOCAB terms for recipe matching.
+# Intentionally avoids over-broad aliases (e.g. generic 'appliance' -> 'kettle' or
+# 'cup' -> 'mug') so background items don't falsely trigger coffee/microwave recipes.
+YOLO_TO_DAG_TERMS: Dict[str, Tuple[str, ...]] = {
+    "hand": (),
+    "pan": ("pan", "skillet"),
+    "pot": ("pot", "pan"),
+    "lid": (),
+    "hob": ("stove",),
+    "tap": (),
+    "sink": (),
+    "knife": ("knife",),
+    "spatula": ("spatula",),
+    "spoon": ("spoon",),
+    "fork": ("fork",),
+    "cutting_board": ("cutting board",),
+    "bowl": ("bowl",),
+    "plate": ("plate",),
+    "cup": ("cup",),
+    "bottle": (),
+    "jar": ("jar",),
+    "appliance": (),
+    "onion": ("onion",),
+    "tomato": ("tomato",),
+    "potato": ("potato",),
+    "carrot": ("carrot",),
+    "garlic": ("garlic",),
+    "pepper": ("pepper",),
+    "egg": ("egg",),
+    "cheese": ("cheese", "mozzarella"),
+    "bread": ("bread",),
+    "meat": ("meat", "meatball", "sausage", "bacon"),
+    "vegetable": ("zucchini", "cucumber", "broccoli", "mushroom", "lettuce"),
+    "food": (),
+}
+
+
+def map_yolo_labels_to_dag(labels: List[str] | Set[str]) -> Set[str]:
+    """Translate YOLO class labels into CaptainCook4D KITCHEN_VOCAB terms."""
+    terms: Set[str] = set()
+    for lbl in labels:
+        key = lbl.lower().strip()
+        if key in YOLO_TO_DAG_TERMS:
+            terms.update(YOLO_TO_DAG_TERMS[key])
+        else:
+            terms.add(key.replace("_", " "))
+    return terms

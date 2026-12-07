@@ -6,7 +6,7 @@ import sys
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Deque, List, Optional, Set, Tuple
+from typing import Any, Deque, Dict, List, Optional, Set
 
 import cv2
 import numpy as np
@@ -43,6 +43,44 @@ class Detection:
     w: float
     h: float
     conf: float
+
+    def to_dict(self, img_w: int, img_h: int) -> Dict[str, Any]:
+        """Serialize detection with both normalized [0, 1] and pixel bounding boxes."""
+        x1_n = max(0.0, min(1.0, self.cx - self.w / 2.0))
+        y1_n = max(0.0, min(1.0, self.cy - self.h / 2.0))
+        x2_n = max(0.0, min(1.0, self.cx + self.w / 2.0))
+        y2_n = max(0.0, min(1.0, self.cy + self.h / 2.0))
+
+        x1_px = int(round(x1_n * img_w))
+        y1_px = int(round(y1_n * img_h))
+        x2_px = int(round(x2_n * img_w))
+        y2_px = int(round(y2_n * img_h))
+
+        return {
+            "class_id": int(self.cls_id),
+            "label": self.label,
+            "confidence": round(float(self.conf), 4),
+            "bbox": {
+                "cx": round(float(self.cx), 4),
+                "cy": round(float(self.cy), 4),
+                "w": round(float(self.w), 4),
+                "h": round(float(self.h), 4),
+                "x1": round(x1_n, 4),
+                "y1": round(y1_n, 4),
+                "x2": round(x2_n, 4),
+                "y2": round(y2_n, 4),
+            },
+            "bbox_px": {
+                "x1": x1_px,
+                "y1": y1_px,
+                "x2": x2_px,
+                "y2": y2_px,
+                "cx": int(round(self.cx * img_w)),
+                "cy": int(round(self.cy * img_h)),
+                "w": max(0, x2_px - x1_px),
+                "h": max(0, y2_px - y1_px),
+            },
+        }
 
 
 @dataclass
@@ -118,27 +156,46 @@ class KitchenObjectDetector:
 
         raise FileNotFoundError(f"ONNX model not found: {self.onnx_path}")
 
-    def detect(self, frame_bgr: np.ndarray) -> DetectionResult:
-        """Run object detection on one BGR frame and emit boxes and bbox vector."""
-        raw_dets = self._detect_world(frame_bgr) if self.backend == "world" else self._detect_onnx(frame_bgr)
+    def reset_temporal_state(self) -> None:
+        """Clear recent-label history used by temporal flicker filtering."""
+        self._recent_labels.clear()
 
-        # Temporal persistence filter suppresses isolated single-frame flicker
-        self._recent_labels.append({d.label for d in raw_dets})
-        stable_dets = [
-            d for d in raw_dets
-            if d.conf >= max(self.conf, 0.28) or sum(d.label in s for s in self._recent_labels) >= 2
-        ]
+    def detect(
+        self,
+        frame_bgr: np.ndarray,
+        conf: Optional[float] = None,
+        iou: Optional[float] = None,
+        temporal_filter: bool = True,
+    ) -> DetectionResult:
+        """Run object detection on one BGR frame and emit boxes and bbox vector."""
+        eff_conf = self.conf if conf is None else float(conf)
+        eff_iou = self.iou if iou is None else float(iou)
+        raw_dets = (
+            self._detect_world(frame_bgr, eff_conf, eff_iou)
+            if self.backend == "world"
+            else self._detect_onnx(frame_bgr, eff_conf, eff_iou)
+        )
+
+        if temporal_filter:
+            # Temporal persistence filter suppresses isolated single-frame flicker
+            self._recent_labels.append({d.label for d in raw_dets})
+            stable_dets = [
+                d for d in raw_dets
+                if d.conf >= max(eff_conf, 0.28) or sum(d.label in s for s in self._recent_labels) >= 2
+            ]
+        else:
+            stable_dets = raw_dets
 
         encoded_tuples = [(d.cls_id, d.cx, d.cy, d.w, d.h, d.conf) for d in stable_dets]
         bbox_vec = encode_frame_features(encoded_tuples, self.num_classes, self.top_k)
         return DetectionResult(detections=stable_dets, bbox_feature_vec=bbox_vec)
 
-    def _detect_world(self, frame_bgr: np.ndarray) -> List[Detection]:
+    def _detect_world(self, frame_bgr: np.ndarray, conf: float, iou: float) -> List[Detection]:
         assert self._world_model is not None
         results = self._world_model.predict(
             source=frame_bgr,
-            conf=min(0.18, self.conf),
-            iou=self.iou,
+            conf=min(0.18, conf),
+            iou=iou,
             imgsz=self.imgsz,
             agnostic_nms=True,
             verbose=False,
@@ -155,7 +212,7 @@ class KitchenObjectDetector:
         for prompt_idx, (cx, cy, bw, bh), score in zip(cls_ids, xywhn, confs):
             if 0 <= prompt_idx < len(self._prompts):
                 prompt_label = self._prompts[prompt_idx]
-                if float(score) < get_label_min_conf(prompt_label, self.conf):
+                if float(score) < get_label_min_conf(prompt_label, conf):
                     continue
                 canonical_id = WORLD_PROMPT_TO_ID[prompt_label]
                 dets.append(
@@ -171,11 +228,11 @@ class KitchenObjectDetector:
                 )
         return dets
 
-    def _detect_onnx(self, frame_bgr: np.ndarray) -> List[Detection]:
+    def _detect_onnx(self, frame_bgr: np.ndarray, conf: float, iou: float) -> List[Detection]:
         assert self._session is not None
         tensor, meta = preprocess_frame(frame_bgr, self.imgsz)
         raw_out = self._session.run(None, {self._input_name: tensor})[0]
-        raw_tuples = postprocess_predictions(raw_out, meta, self.conf, self.iou)
+        raw_tuples = postprocess_predictions(raw_out, meta, conf, iou)
         return [
             Detection(
                 cls_id=cls_id,

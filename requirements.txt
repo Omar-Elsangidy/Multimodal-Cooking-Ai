@@ -4,8 +4,19 @@ opencv-python>=4.8.0
 onnxruntime>=1.16.0
 PyYAML>=6.0
 
+# REST API Server (YOLO Detection API for MS-TCN / DAG integration)
+fastapi>=0.115.0
+uvicorn>=0.30.0
+python-multipart>=0.0.9
+
 # Phone / Tablet Web Dashboard
 Flask>=3.0.0
+
+# YOLO REST & Streaming API (for MS-TCN / DAG integration)
+fastapi>=0.115.0
+uvicorn>=0.30.0
+python-multipart>=0.0.9
+httpx>=0.27.0
 
 # Optional: only needed if running YOLO-World backend (--detector world)
 ultralytics>=8.3.0
