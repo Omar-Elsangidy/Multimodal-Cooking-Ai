@@ -1,0 +1,7 @@
+venv/
+__pycache__/
+*.pyc
+*.pt
+*.pth
+*.mp4
+.env

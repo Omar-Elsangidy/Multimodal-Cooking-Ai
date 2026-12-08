@@ -1,0 +1,27 @@
+{
+  "num_classes": 10,
+  "fps": 5,
+  "id_to_label": {
+    "0": "Idle",
+    "1": "take",
+    "2": "put",
+    "3": "wash",
+    "4": "put-in",
+    "5": "turn-on",
+    "6": "cut",
+    "7": "turn-off",
+    "8": "pour",
+    "9": "stir"
+  },
+  "epic_verb_id_to_canonical_id": {
+    "0": 1,
+    "1": 2,
+    "2": 3,
+    "5": 4,
+    "6": 5,
+    "7": 6,
+    "8": 7,
+    "9": 8,
+    "10": 9
+  }
+}
