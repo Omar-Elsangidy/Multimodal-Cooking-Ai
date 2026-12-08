@@ -1,7 +1,6 @@
-venv/
 __pycache__/
-*.pyc
-*.pt
-*.pth
+data/
+videos/
+tmp_vids/
 *.mp4
 .env
